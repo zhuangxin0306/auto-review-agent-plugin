@@ -1,10 +1,14 @@
-# AutoReviewAgent Core Plugin / 核心插件
+# AutoReviewAgent Core SDK / 核心 SDK
 
-`auto-review-agent-plugin` is the embeddable core SDK. It has no Spring, web server, or database runtime requirement. JVM applications can use it directly to build review workflows in-process.
+`auto-review-agent-plugin` is the embeddable core library. It contains the audit DTOs, runtime builder, default agents, provider abstractions, storage abstractions, and extension SPI.
 
-`auto-review-agent-plugin` 是可嵌入的核心 SDK，不依赖 Spring、Web 服务或数据库运行时。JVM 应用可以直接在业务进程内复用它来构建审核流程。
+`auto-review-agent-plugin` 是可嵌入的核心库，包含审核 DTO、运行时构建器、默认 Agent、Provider 抽象、存储抽象和扩展 SPI。
 
-## Install / 安装
+## Maven Dependency / Maven 依赖
+
+Use this dependency after running `mvn clean install` in this repository, or after publishing the artifacts to a Maven repository.
+
+在本仓库执行 `mvn clean install` 后，或产物发布到 Maven 仓库后，可以在业务项目中使用：
 
 ```xml
 <dependency>
@@ -29,16 +33,17 @@ AuditResult result = engine.review(request);
 
 ## Safe Defaults / 安全默认行为
 
-The default runtime enables media-signal, content-analysis, and cognitive-reasoning agents. If the model provider is unavailable or no API key is configured, the engine fails closed and returns `NEEDS_REVIEW` with `HUMAN_REVIEW`.
+The default runtime enables media-signal, content-analysis, and cognitive-reasoning agents. If the model provider is unavailable or no API key is configured, the engine returns `NEEDS_REVIEW` and `HUMAN_REVIEW`.
 
-默认运行时会启用媒体信号、内容分析和认知推理 Agent。如果模型服务不可用，或没有配置 API Key，引擎会安全降级，返回 `NEEDS_REVIEW` 和 `HUMAN_REVIEW`，不会自动放行。
+默认运行时会启用媒体信号、内容分析和认知推理 Agent。如果模型服务不可用，或没有配置 API Key，引擎会返回 `NEEDS_REVIEW` 和 `HUMAN_REVIEW`。
 
-For offline tests or deterministic local rules, disable model-backed agents and add your own agent:
+For deterministic local rules or tests, disable model-backed agents and add a custom agent:
 
-如果需要离线测试，或只运行确定性的本地规则，可以关闭依赖模型的 Agent 并添加自定义 Agent：
+如果只需要确定性的本地规则或测试，可以关闭依赖模型的 Agent，并添加自定义 Agent：
 
 ```java
 ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
+        .mediaSignalAgentEnabled(false)
         .contentAnalysisAgentEnabled(false)
         .cognitiveReasoningAgentEnabled(false)
         .agent(new KeywordRejectAgent())
@@ -50,11 +55,11 @@ ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
 ```text
 SpecializedAgent      Custom audit agent / 自定义审核 Agent
 ModelClient           Custom LLM or gateway integration / 自定义大模型或模型网关
-ModerationTool        Custom media/text moderation provider / 自定义媒体或文本审核工具
-PolicyRetriever       Custom policy retrieval / 自定义规则检索
-PromptStore           Custom prompt source / 自定义 Prompt 来源
-AgentSkill            Reusable tool callable by agents / Agent 可调用的复用工具
-ReviewAgentPlugin     ServiceLoader package for extensions / 基于 ServiceLoader 的扩展包
+ModerationTool        Media or text moderation provider / 媒体或文本审核工具
+PolicyRetriever       Policy retrieval / 规则检索
+PromptStore           Prompt source / Prompt 来源
+AgentSkill            Reusable tool callable by agents / Agent 可调用工具
+ReviewAgentPlugin     ServiceLoader extension package / ServiceLoader 扩展包
 ```
 
 ## ServiceLoader Plugin / ServiceLoader 插件
@@ -67,16 +72,16 @@ Implement `ReviewAgentPlugin`, then register the implementation class in:
 src/main/resources/META-INF/services/com.wordker.auditagent.sdk.spi.engine.ReviewAgentPlugin
 ```
 
-The file content should be the fully qualified implementation class name, for example:
+Example file content:
 
-文件内容应为实现类的完整类名，例如：
+文件内容示例：
 
 ```text
 com.example.audit.BusinessReviewPlugin
 ```
 
-## Build / 构建
+## Build This Module / 构建本模块
 
-```powershell
+```bash
 mvn -pl auto-review-agent-plugin -am clean package
 ```

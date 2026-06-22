@@ -2,21 +2,17 @@
 
 `auto-review-agent-adapter-server` exposes the core SDK through HTTP and CLI. Use it when the caller is Python, Go, Node.js, PHP, Ruby, or another non-JVM system.
 
-`auto-review-agent-adapter-server` 通过 HTTP 和 CLI 暴露核心 SDK。适用于 Python、Go、Node.js、PHP、Ruby 或其他非 JVM 系统接入。
+`auto-review-agent-adapter-server` 通过 HTTP 和 CLI 暴露核心 SDK，适用于 Python、Go、Node.js、PHP、Ruby 或其他非 JVM 系统。
 
 ## Build / 构建
 
-From the repository root:
-
-在仓库根目录执行：
-
-```powershell
+```bash
 mvn -pl auto-review-agent-adapter-server -am clean package
 ```
 
 ## Start HTTP Server / 启动 HTTP 服务
 
-```powershell
+```bash
 java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
 ```
 
@@ -122,7 +118,7 @@ Read from a file:
 
 从文件读取请求：
 
-```powershell
+```bash
 java -jar auto-review-agent-adapter-server-1.0.0.jar review request.json
 ```
 
@@ -130,6 +126,6 @@ Read from standard input:
 
 从标准输入读取请求：
 
-```powershell
-Get-Content request.json | java -jar auto-review-agent-adapter-server-1.0.0.jar review
+```bash
+cat request.json | java -jar auto-review-agent-adapter-server-1.0.0.jar review
 ```

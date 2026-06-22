@@ -1,59 +1,67 @@
 # AutoReviewAgent / 自动审核 Agent
 
-AutoReviewAgent is a production-ready Java 17 audit-agent SDK for content review workflows. It provides a reusable review engine, extension SPI, default agents, an optional Spring Boot starter, and an optional HTTP/CLI adapter for non-JVM systems.
+AutoReviewAgent is a Java 17 SDK for building content review workflows with multiple review agents, pluggable model providers, policy retrieval, prompt stores, and optional HTTP access.
 
-AutoReviewAgent 是一个面向生产环境的 Java 17 内容审核 Agent SDK，提供可复用的审核引擎、扩展 SPI、默认 Agent、可选 Spring Boot Starter，以及面向非 JVM 系统的 HTTP/CLI 适配服务。
+AutoReviewAgent 是一个 Java 17 内容审核 SDK，用于构建多 Agent 审核流程，支持可插拔模型服务、规则检索、Prompt 存储，并提供可选 HTTP 接入方式。
 
-Detailed Chinese installation and usage guide: [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md)
+> Status: source release. Maven artifacts are not published to Maven Central yet. To use the Maven coordinates locally, run `mvn clean install` first.
+>
+> 状态：源码发布版。当前 Maven 产物尚未发布到 Maven Central。如需在本机通过 Maven 坐标引用，请先执行 `mvn clean install`。
 
-详细中文安装与使用教程：[docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md)
+## Documentation / 文档
 
-The project is intentionally business-neutral. It returns general audit results, and the caller maps those results to its own publishing, rejection, moderation, or manual-review states.
+- Detailed Chinese guide / 中文详细教程: [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md)
+- Core SDK / 核心 SDK: [auto-review-agent-plugin/README.md](auto-review-agent-plugin/README.md)
+- Spring Boot Starter / Spring Boot 启动器: [auto-review-agent-spring-boot-starter/README.md](auto-review-agent-spring-boot-starter/README.md)
+- Adapter Server / HTTP 适配服务: [auto-review-agent-adapter-server/README.md](auto-review-agent-adapter-server/README.md)
 
-本项目刻意保持业务中立，只返回通用审核结果；业务系统应自行把结果映射为发布、拒绝、拦截、下架或人工复核等业务状态。
-
-## Modules / 模块说明
+## Modules / 模块
 
 ```text
 auto-review-agent-plugin/
-  Core SDK, DTOs, default agents, runtime builder, providers, stores, and extension SPI.
-  核心 SDK、DTO、默认 Agent、运行时构建器、Provider、Store 和扩展 SPI。
+  Core SDK, DTOs, runtime builder, default agents, providers, stores, and extension SPI.
+  核心 SDK、DTO、运行时构建器、默认 Agent、Provider、Store 和扩展 SPI。
 
 auto-review-agent-spring-boot-starter/
-  Spring Boot 3 auto-configuration for injecting ReviewAgentEngine and related beans.
-  Spring Boot 3 自动装配模块，用于注入 ReviewAgentEngine 和相关 Bean。
+  Spring Boot 3 auto-configuration for the core SDK.
+  Spring Boot 3 自动装配模块。
 
 auto-review-agent-adapter-server/
-  Standalone HTTP and CLI adapter for Python, Go, Node.js, PHP, and other non-JVM systems.
-  独立 HTTP/CLI 适配服务，供 Python、Go、Node.js、PHP 等非 JVM 系统调用。
+  Standalone HTTP and CLI adapter for non-JVM systems.
+  面向非 JVM 系统的独立 HTTP/CLI 适配服务。
 ```
 
 ## Requirements / 环境要求
 
-- Java 17 or later / Java 17 或更高版本
-- Maven 3.9 or later / Maven 3.9 或更高版本
-- An OpenAI-compatible chat completion provider for real AI review decisions / 如需真实 AI 审核，需要 OpenAI-compatible 聊天补全模型服务
+- Java 17+
+- Maven 3.9+
+- An OpenAI-compatible chat completion service for model-backed review decisions
+- 如需真实 AI 审核结果，需要可兼容 OpenAI Chat Completions 的模型服务
 
-Without a configured model API key, the engine remains fail-closed and returns a conservative human-review result instead of approving content silently.
+If the model API key is missing or the model provider is unavailable, the engine fails closed and returns a manual-review result.
 
-如果没有配置模型 API Key，引擎会按安全优先策略降级为人工审核结果，不会静默放行内容。
+如果缺少模型 API Key，或模型服务不可用，引擎会按安全优先策略降级为人工审核结果。
 
 ## Build / 构建
 
-From the repository root:
-
-在仓库根目录执行：
-
-```powershell
+```bash
 mvn clean package
 ```
 
-If Maven is not on `PATH`, use your local Maven executable:
+Run tests:
 
-如果 `mvn` 不在 `PATH` 中，可以使用本机 Maven 绝对路径：
+运行测试：
 
-```powershell
-D:\java\apache-maven-3.9.6\bin\mvn.cmd clean package
+```bash
+mvn test
+```
+
+Install artifacts into the local Maven repository:
+
+安装到本机 Maven 仓库：
+
+```bash
+mvn clean install
 ```
 
 Build outputs:
@@ -68,6 +76,10 @@ auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.j
 
 ## Maven Coordinates / Maven 坐标
 
+Use these coordinates after installing locally or publishing the artifacts to a Maven repository.
+
+本机执行 `mvn clean install` 后，或发布到 Maven 仓库后，可以在业务项目中使用以下坐标。
+
 Core SDK:
 
 核心 SDK：
@@ -80,9 +92,9 @@ Core SDK:
 </dependency>
 ```
 
-For Spring Boot applications:
+Spring Boot Starter:
 
-Spring Boot 项目使用：
+Spring Boot 启动器：
 
 ```xml
 <dependency>
@@ -92,11 +104,10 @@ Spring Boot 项目使用：
 </dependency>
 ```
 
-## Quick Java Usage / Java 快速接入
+## Quick Usage / 快速使用
 
 ```java
 import com.wordker.auditagent.sdk.engine.runtime.ReviewAgentRuntimeBuilder;
-import com.wordker.auditagent.sdk.model.audit.AuditRequest;
 import com.wordker.auditagent.sdk.model.audit.AuditResult;
 import com.wordker.auditagent.sdk.provider.OpenAiCompatibleModelClient;
 import com.wordker.auditagent.sdk.spi.engine.ReviewAgentEngine;
@@ -115,17 +126,14 @@ AuditResult result = engine.review(request);
 
 ## Adapter Server / 适配服务
 
-Start the standalone adapter after packaging:
-
-打包后启动独立适配服务：
-
-```powershell
+```bash
+mvn -pl auto-review-agent-adapter-server -am clean package
 java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
 ```
 
-Default HTTP endpoints:
+Default endpoints:
 
-默认 HTTP 接口：
+默认接口：
 
 ```text
 GET  /health
@@ -148,10 +156,6 @@ AUTO_REVIEW_AGENT_SERVICE_LOADER_ENABLED=true
 
 ## Result Contract / 结果契约
 
-`AuditResult` uses stable, business-neutral enums:
-
-`AuditResult` 使用稳定且业务中立的枚举：
-
 ```text
 decision:          APPROVED | REJECTED | NEEDS_REVIEW
 riskLevel:         LOW | MEDIUM | HIGH | UNKNOWN
@@ -165,26 +169,18 @@ Recommended business mapping:
 ```text
 APPROVED      -> publish or allow / 发布或放行
 REJECTED      -> reject, block, or remove / 拒绝、拦截或下架
-NEEDS_REVIEW  -> send to manual review / 转人工审核
+NEEDS_REVIEW  -> manual review / 人工审核
 ```
 
 ## Extension Points / 扩展点
 
-- `SpecializedAgent`: add a custom review step / 添加自定义审核步骤
-- `ModelClient`: integrate another LLM or gateway / 接入其他大模型或模型网关
-- `ModerationTool`: integrate image, video, audio, or text moderation / 接入图片、视频、音频或文本审核工具
-- `PolicyRetriever`: load tenant or scenario-specific policies / 加载租户或场景级审核规则
-- `PromptStore`: load prompts from files, databases, or plugins / 从文件、数据库或插件加载 Prompt
-- `AgentSkill`: expose reusable tools to agents / 向 Agent 暴露可复用工具
-- `ReviewAgentPlugin`: package multiple extensions through Java ServiceLoader / 通过 Java ServiceLoader 打包多个扩展
-
-## Production Notes / 生产环境注意事项
-
-- Configure a real model API key before expecting AI decisions. / 如需真实 AI 审核结果，请配置模型 API Key。
-- Treat `NEEDS_REVIEW` as the safe fallback state. / 将 `NEEDS_REVIEW` 视为安全兜底状态。
-- Keep business state transitions outside this library. / 业务状态流转应放在本库之外处理。
-- Register custom plugins with `META-INF/services/com.wordker.auditagent.sdk.spi.engine.ReviewAgentPlugin`. / 自定义插件需通过该 ServiceLoader 文件注册。
-- Do not commit generated `target/` directories or local log files. / 不要提交生成的 `target/` 目录或本地日志文件。
+- `SpecializedAgent`: custom review step / 自定义审核步骤
+- `ModelClient`: custom LLM or gateway integration / 自定义大模型或模型网关
+- `ModerationTool`: media or text moderation provider / 媒体或文本审核工具
+- `PolicyRetriever`: tenant or scenario policy retrieval / 租户或场景规则检索
+- `PromptStore`: prompt source / Prompt 来源
+- `AgentSkill`: reusable tool callable by agents / Agent 可调用工具
+- `ReviewAgentPlugin`: ServiceLoader extension package / ServiceLoader 扩展包
 
 ## License / 许可证
 

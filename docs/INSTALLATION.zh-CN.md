@@ -1,64 +1,30 @@
 # AutoReviewAgent 安装与使用教程
 
-本文档面向准备下载、构建、集成、部署 AutoReviewAgent 的开发者。它会把几个容易混淆的概念拆开说明：
+本文档说明如何从源码构建、安装到本机 Maven 仓库、在 Java 或 Spring Boot 项目中引用，以及如何以 HTTP/CLI 方式运行适配服务。
 
-- `mvn clean package`：构建当前项目，生成 jar。
-- `mvn clean install`：构建当前项目，并把 jar 安装到本机 Maven 仓库。
-- `<dependency>...</dependency>`：在另一个 Java 项目的 `pom.xml` 中声明依赖，用来引用已经发布或已经安装的 jar。
-- `adapter-server`：把审核能力包装成 HTTP/CLI 服务，供非 Java 系统调用。
+当前仓库是源码发布版，Maven 产物尚未发布到 Maven Central。直接复制 `<dependency>` 到其他项目之前，需要先在本仓库执行 `mvn clean install`，或将产物发布到你自己的 Maven 仓库。
 
-## 1. 环境准备
+## 1. 环境要求
 
-### 1.1 安装 JDK
+- Java 17 或更高版本
+- Maven 3.9 或更高版本
+- 如需真实 AI 审核结果，需要 OpenAI-compatible 模型服务和 API Key
 
-AutoReviewAgent 要求 Java 17 或更高版本。
+检查环境：
 
-检查命令：
-
-```powershell
+```bash
 java -version
-```
-
-期望看到类似输出：
-
-```text
-java version "17.x.x"
-```
-
-如果没有 Java 17，请先安装 JDK 17，并确认 `java` 在 `PATH` 中。
-
-### 1.2 安装 Maven
-
-检查命令：
-
-```powershell
 mvn -version
 ```
 
-如果系统找不到 `mvn`，可以使用本机 Maven 的绝对路径，例如：
+## 2. 获取源码
 
-```powershell
-D:\java\apache-maven-3.9.6\bin\mvn.cmd -version
+```bash
+git clone https://github.com/zhuangxin0306/auto-review-agent-plugin.git
+cd auto-review-agent-plugin
 ```
 
-后续命令中的 `mvn` 都可以替换成你的 Maven 绝对路径。
-
-## 2. 获取项目源码
-
-如果项目已经发布到 GitHub，可以执行：
-
-```powershell
-git clone https://github.com/<your-org>/<your-repo>.git
-cd <your-repo>
-```
-
-如果你是在当前本地目录开发，直接进入项目根目录：
-
-```powershell
-cd D:\auto-review-agent-plugin
-```
-
-项目根目录应包含：
+项目结构：
 
 ```text
 pom.xml
@@ -66,23 +32,32 @@ README.md
 auto-review-agent-plugin/
 auto-review-agent-spring-boot-starter/
 auto-review-agent-adapter-server/
+docs/
 ```
 
-## 3. 构建项目
+## 3. 构建与测试
 
-在项目根目录执行：
+构建全部模块：
 
-```powershell
+```bash
 mvn clean package
 ```
 
-如果本机没有全局 `mvn`：
+运行测试：
 
-```powershell
-D:\java\apache-maven-3.9.6\bin\mvn.cmd clean package
+```bash
+mvn test
 ```
 
-构建成功后会生成：
+构建指定模块：
+
+```bash
+mvn -pl auto-review-agent-plugin -am clean package
+mvn -pl auto-review-agent-spring-boot-starter -am clean package
+mvn -pl auto-review-agent-adapter-server -am clean package
+```
+
+构建产物：
 
 ```text
 auto-review-agent-plugin/target/auto-review-agent-plugin-1.0.0.jar
@@ -90,56 +65,31 @@ auto-review-agent-spring-boot-starter/target/auto-review-agent-spring-boot-start
 auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar
 ```
 
-如果只想构建某一个模块：
+## 4. 安装到本机 Maven 仓库
 
-```powershell
-mvn -pl auto-review-agent-plugin -am clean package
-mvn -pl auto-review-agent-spring-boot-starter -am clean package
-mvn -pl auto-review-agent-adapter-server -am clean package
-```
+如果你想在本机其他 Maven 项目中通过坐标引用本库，请先执行：
 
-参数说明：
-
-- `-pl`：指定要构建的模块。
-- `-am`：同时构建该模块依赖的其他模块。
-
-## 4. 运行测试
-
-执行全部离线单元测试：
-
-```powershell
-mvn test
-```
-
-当前测试不需要启动 HTTP 服务，也不需要真实模型 API Key。
-
-## 5. 安装到本机 Maven 仓库
-
-如果你想在本机另一个 Java 项目里直接引用这个插件，先执行：
-
-```powershell
+```bash
 mvn clean install
 ```
 
-这个命令会把三个模块安装到本机 Maven 仓库，通常位于：
+安装后，产物会进入本机 Maven 仓库，例如：
 
 ```text
-C:\Users\<你的用户名>\.m2\repository\com\wordker\
+~/.m2/repository/io/github/zhuangxin0306/
 ```
 
-安装后，其他本机 Maven 项目就可以通过 `<dependency>` 引用它。
+`<dependency>` 不是安装命令，它只是业务项目 `pom.xml` 中的依赖声明。
 
-## 6. 在普通 Java 项目中使用核心 SDK
+## 5. 普通 Java 项目接入核心 SDK
 
 适用场景：
 
-- 你的项目是 Java、Kotlin 或 Scala。
-- 你希望审核引擎和业务系统运行在同一个 JVM 进程内。
-- 你希望自己控制 Agent、模型客户端、规则检索、Prompt 来源等扩展点。
+- 业务项目是 Java、Kotlin 或 Scala。
+- 审核引擎与业务系统运行在同一个 JVM 进程内。
+- 需要自定义 Agent、模型客户端、规则检索或 Prompt 来源。
 
-### 6.1 添加 Maven 依赖
-
-在你的业务项目 `pom.xml` 中加入：
+业务项目 `pom.xml`：
 
 ```xml
 <dependency>
@@ -149,23 +99,7 @@ C:\Users\<你的用户名>\.m2\repository\com\wordker\
 </dependency>
 ```
 
-注意：这段不是安装命令，而是依赖声明。它告诉 Maven：当前业务项目需要引用 `auto-review-agent-plugin` 这个 jar。
-
-### 6.2 配置模型 API Key
-
-推荐使用环境变量：
-
-```powershell
-$env:AUTO_REVIEW_AGENT_MODEL_API_KEY="your-api-key"
-```
-
-如果模型服务不是默认地址，也可以配置：
-
-```powershell
-$env:AUTO_REVIEW_AGENT_MODEL_BASE_URL="https://api.deepseek.com"
-```
-
-### 6.3 创建审核请求
+创建请求：
 
 ```java
 import com.wordker.auditagent.sdk.model.audit.AuditRequest;
@@ -188,7 +122,7 @@ AuditRequest request = new AuditRequest(
         Map.of("scene", "content_publish"));
 ```
 
-### 6.4 创建审核引擎并调用
+调用审核引擎：
 
 ```java
 import com.wordker.auditagent.sdk.engine.runtime.ReviewAgentRuntimeBuilder;
@@ -208,7 +142,7 @@ ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
 AuditResult result = engine.review(request);
 ```
 
-### 6.5 处理审核结果
+处理结果：
 
 ```java
 switch (result.getDecision()) {
@@ -224,7 +158,7 @@ switch (result.getDecision()) {
 }
 ```
 
-推荐映射：
+推荐业务映射：
 
 ```text
 APPROVED      -> 发布 / 放行
@@ -232,15 +166,15 @@ REJECTED      -> 拒绝 / 拦截 / 下架
 NEEDS_REVIEW  -> 人工审核
 ```
 
-## 7. 在 Spring Boot 项目中使用
+## 6. Spring Boot 项目接入
 
 适用场景：
 
-- 你的业务系统是 Spring Boot 3。
-- 你希望通过 Spring 容器自动注入 `ReviewAgentEngine`。
-- 你希望用配置文件控制默认 Agent 和模型参数。
+- 业务系统是 Spring Boot 3。
+- 希望通过 Spring 容器自动注入 `ReviewAgentEngine`。
+- 希望通过配置文件控制模型参数和默认 Agent。
 
-### 7.1 添加 Maven 依赖
+业务项目 `pom.xml`：
 
 ```xml
 <dependency>
@@ -250,9 +184,7 @@ NEEDS_REVIEW  -> 人工审核
 </dependency>
 ```
 
-### 7.2 添加配置
-
-`application.yml` 示例：
+`application.yml`：
 
 ```yaml
 auto-review-agent:
@@ -271,7 +203,7 @@ auto-review-agent:
       enabled: true
 ```
 
-### 7.3 注入并调用
+注入并调用：
 
 ```java
 import com.wordker.auditagent.sdk.model.audit.AuditRequest;
@@ -293,77 +225,58 @@ public class ContentReviewService {
 }
 ```
 
-### 7.4 覆盖默认 Bean
+如果业务系统声明了自己的 `ModelClient`、`PolicyRetriever`、`PromptStore` 或 `ModerationTool` Bean，starter 会优先使用业务系统提供的 Bean。
 
-如果你声明了自己的 `ModelClient`、`PolicyRetriever`、`PromptStore` 或 `ModerationTool` Bean，starter 会优先使用你的 Bean。
-
-示例：
-
-```java
-import com.wordker.auditagent.sdk.spi.provider.ModelClient;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
-@Configuration
-public class ReviewAgentConfig {
-    @Bean
-    public ModelClient modelClient() {
-        return request -> "{}";
-    }
-}
-```
-
-## 8. 使用 HTTP Adapter 服务
+## 7. HTTP Adapter 服务
 
 适用场景：
 
-- 业务系统不是 Java。
-- 你希望 Python、Go、Node.js、PHP 等系统通过 HTTP 调用审核能力。
-- 你希望把审核引擎作为独立进程部署。
+- 调用方不是 Java 系统。
+- 需要通过 HTTP 统一接入审核能力。
+- 希望把审核引擎作为独立进程部署。
 
-### 8.1 构建 Adapter
+构建：
 
-```powershell
+```bash
 mvn -pl auto-review-agent-adapter-server -am clean package
 ```
 
-### 8.2 配置环境变量
+配置环境变量：
+
+```bash
+export AUTO_REVIEW_AGENT_HOST=0.0.0.0
+export AUTO_REVIEW_AGENT_PORT=18080
+export AUTO_REVIEW_AGENT_DEFAULT_MODEL=deepseek-chat
+export AUTO_REVIEW_AGENT_MODEL_API_KEY=your-api-key
+export AUTO_REVIEW_AGENT_MODEL_BASE_URL=https://api.deepseek.com
+```
+
+Windows PowerShell 可使用：
 
 ```powershell
-$env:AUTO_REVIEW_AGENT_HOST="0.0.0.0"
-$env:AUTO_REVIEW_AGENT_PORT="18080"
-$env:AUTO_REVIEW_AGENT_DEFAULT_MODEL="deepseek-chat"
 $env:AUTO_REVIEW_AGENT_MODEL_API_KEY="your-api-key"
 $env:AUTO_REVIEW_AGENT_MODEL_BASE_URL="https://api.deepseek.com"
 ```
 
-### 8.3 启动服务
+启动：
 
-```powershell
+```bash
 java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
 ```
 
-默认监听：
+健康检查：
 
-```text
-http://0.0.0.0:18080
-```
-
-### 8.4 健康检查
-
-```powershell
+```bash
 curl http://127.0.0.1:18080/health
 ```
 
-期望响应：
+响应：
 
 ```json
 {"status":"UP"}
 ```
 
-### 8.5 调用审核接口
-
-接口：
+审核接口：
 
 ```http
 POST /api/review
@@ -395,40 +308,9 @@ Content-Type: application/json
 }
 ```
 
-PowerShell 调用示例：
+## 8. CLI 调用
 
-```powershell
-$body = @{
-  tenantId = "tenant-a"
-  subjectId = "content-1001"
-  subjectType = "article"
-  userId = "user-9"
-  stage = "publish"
-  sourceLang = "zh-CN"
-  targetLang = "zh-CN"
-  modelName = "deepseek-chat"
-  textSegments = @(
-    @{
-      id = "seg-1"
-      text = "需要审核的文本内容"
-      language = "zh-CN"
-    }
-  )
-  businessContext = @{
-    scene = "content_publish"
-  }
-} | ConvertTo-Json -Depth 10
-
-Invoke-RestMethod `
-  -Method Post `
-  -Uri "http://127.0.0.1:18080/api/review" `
-  -ContentType "application/json; charset=utf-8" `
-  -Body $body
-```
-
-## 9. 使用 CLI 审核
-
-把请求保存为 `request.json`：
+保存请求为 `request.json`：
 
 ```json
 {
@@ -452,19 +334,19 @@ Invoke-RestMethod `
 
 从文件读取：
 
-```powershell
+```bash
 java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar review request.json
 ```
 
 从标准输入读取：
 
-```powershell
-Get-Content request.json | java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar review
+```bash
+cat request.json | java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar review
 ```
 
-## 10. 离线或本地规则模式
+## 9. 离线或本地规则模式
 
-如果不想调用大模型，可以关闭模型 Agent，并加入自定义 Agent。
+如果不想调用大模型，可以关闭模型 Agent，并加入自定义 Agent：
 
 ```java
 ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
@@ -510,104 +392,51 @@ public class KeywordRejectAgent implements SpecializedAgent {
 }
 ```
 
-## 11. 发布到 GitHub 后别人如何使用
+## 10. 发布与分发说明
 
-只发布到 GitHub 不等于发布到 Maven Central。别人能否直接写 `<dependency>` 使用，取决于你是否把 jar 发布到了 Maven 仓库。
+GitHub 源码发布不等于 Maven Central 发布。
 
-### 11.1 仅 GitHub 源码发布
+如果只发布源码，使用方需要：
 
-别人需要：
-
-```powershell
-git clone https://github.com/<your-org>/<your-repo>.git
-cd <your-repo>
+```bash
+git clone https://github.com/zhuangxin0306/auto-review-agent-plugin.git
+cd auto-review-agent-plugin
 mvn clean install
 ```
 
-然后在自己的项目中写依赖：
+然后才能在本机其他 Maven 项目中使用依赖坐标。
 
-```xml
-<dependency>
-  <groupId>io.github.zhuangxin0306</groupId>
-  <artifactId>auto-review-agent-plugin</artifactId>
-  <version>1.0.0</version>
-</dependency>
-```
+如果发布到私有 Maven 仓库或 Maven Central，使用方可以直接在业务项目中声明依赖，无需克隆源码。
 
-### 11.2 发布到私有 Maven 仓库
+## 11. 常见问题
 
-如果公司有 Nexus、Artifactory 或 GitHub Packages，可以执行：
+### 为什么没有 API Key 时返回人工审核？
 
-```powershell
-mvn clean deploy
-```
+这是安全默认行为。审核系统不应该在模型不可用时默认放行内容，因此会降级为 `NEEDS_REVIEW` 和 `HUMAN_REVIEW`。
 
-前提是你已经在 `pom.xml` 或 Maven `settings.xml` 中配置了仓库地址和认证信息。
-
-### 11.3 发布到 Maven Central
-
-如果发布到 Maven Central，其他用户无需克隆源码，只需要在自己的 `pom.xml` 中声明依赖即可。
-
-## 12. 常见问题
-
-### 12.1 为什么没有 API Key 时返回人工审核？
-
-这是安全设计。审核系统不应该在模型不可用时默认放行内容，因此默认降级为 `NEEDS_REVIEW` 和 `HUMAN_REVIEW`。
-
-### 12.2 `<dependency>` 是安装命令吗？
-
-不是。`<dependency>` 是业务项目里的依赖声明。真正安装到本机 Maven 仓库的命令是：
-
-```powershell
-mvn clean install
-```
-
-### 12.3 Java 项目应该用哪个模块？
-
-普通 Java/Kotlin/Scala 项目使用：
+### 普通 Java、Spring Boot、非 Java 系统分别用哪个模块？
 
 ```text
-auto-review-agent-plugin
+普通 Java/Kotlin/Scala 项目  -> auto-review-agent-plugin
+Spring Boot 3 项目           -> auto-review-agent-spring-boot-starter
+Python/Go/Node/PHP 等系统     -> auto-review-agent-adapter-server
 ```
 
-Spring Boot 项目优先使用：
+### 构建产物要提交到 GitHub 吗？
 
-```text
-auto-review-agent-spring-boot-starter
-```
+不建议提交 `target/`。源码仓库应提交源代码、README、LICENSE、测试和配置。构建产物应由 Maven、CI 或 Release 流程生成。
 
-非 Java 项目使用：
+## 12. 发布前检查清单
 
-```text
-auto-review-agent-adapter-server
-```
-
-### 12.4 构建产物要提交到 GitHub 吗？
-
-不建议提交 `target/`。源码仓库提交源代码、README、LICENSE、测试和配置即可。构建产物应由 Maven、CI 或 Release 流程生成。
-
-### 12.5 生产环境推荐哪种方式？
-
-- Java/Spring Boot 单体或服务内审核：使用 SDK 或 Starter。
-- 多语言系统统一接入：部署 Adapter Server。
-- 需要业务强规则：添加自定义 `SpecializedAgent`。
-- 需要租户或场景规则：实现 `PolicyRetriever`。
-- 需要接入公司模型网关：实现 `ModelClient`。
-
-## 13. 发布前检查清单
-
-发布前建议执行：
-
-```powershell
+```bash
 mvn clean test
 mvn clean package
 ```
 
 确认：
 
-- README 能正常显示中文。
+- README 和教程能正常显示中文。
 - `.gitignore` 已忽略 `target/` 和日志文件。
 - `LICENSE` 已存在。
-- 版本号已统一。
-- 没有提交本地 API Key、日志、IDE 临时文件。
-- adapter 启动参数和模型 API Key 已在部署环境中配置。
+- 版本号和 Maven 坐标一致。
+- 没有提交 API Key、日志、IDE 临时文件或构建产物。

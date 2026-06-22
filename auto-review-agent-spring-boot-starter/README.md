@@ -2,9 +2,13 @@
 
 `auto-review-agent-spring-boot-starter` provides Spring Boot 3 auto-configuration for the core SDK.
 
-`auto-review-agent-spring-boot-starter` 为核心 SDK 提供 Spring Boot 3 自动装配能力。
+`auto-review-agent-spring-boot-starter` 为核心 SDK 提供 Spring Boot 3 自动装配。
 
-## Install / 安装
+## Maven Dependency / Maven 依赖
+
+Use this dependency after running `mvn clean install` in this repository, or after publishing the artifacts to a Maven repository.
+
+在本仓库执行 `mvn clean install` 后，或产物发布到 Maven 仓库后，可以在业务项目中使用：
 
 ```xml
 <dependency>
@@ -27,7 +31,7 @@
 
 User-defined beans of the same type are respected through `@ConditionalOnMissingBean`.
 
-如果业务系统已经声明了同类型 Bean，自动装配会通过 `@ConditionalOnMissingBean` 自动让出。
+如果业务系统已经声明同类型 Bean，自动装配会通过 `@ConditionalOnMissingBean` 让出。
 
 ## Configuration / 配置
 
@@ -46,17 +50,11 @@ auto-review-agent:
       enabled: true
     cognitive:
       enabled: true
-  engine:
-    conditional-routing-enabled: true
-    parallel-execution-enabled: true
-    voting-enabled: true
-    reflection-enabled: true
-    schema-validation-enabled: true
 ```
 
-Disable model-backed agents for deterministic local-only review:
+Disable model-backed agents for deterministic local review:
 
-如果只需要确定性的本地审核规则，可以关闭依赖模型的 Agent：
+如果只需要确定性的本地审核，可以关闭依赖模型的 Agent：
 
 ```yaml
 auto-review-agent:
