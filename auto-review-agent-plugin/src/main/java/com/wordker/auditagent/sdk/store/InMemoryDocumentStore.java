@@ -34,6 +34,7 @@ public class InMemoryDocumentStore implements DocumentStore {
         String query = request.query() != null ? request.query().toLowerCase() : "";
         return documents.values().stream()
                 .filter(document -> matchesTenant(request.tenantId(), document))
+                .filter(document -> matchesAttributes(request.attributes(), document))
                 .sorted(Comparator.comparingDouble((DocumentChunk document) -> keywordScore(query, document)).reversed())
                 .limit(limit)
                 .toList();
@@ -42,6 +43,27 @@ public class InMemoryDocumentStore implements DocumentStore {
     private boolean matchesTenant(String tenantId, DocumentChunk document) {
         return tenantId == null || tenantId.isBlank()
                 || document.tenantId() == null || tenantId.equals(document.tenantId());
+    }
+
+    private boolean matchesAttributes(Map<String, Object> attributes, DocumentChunk document) {
+        if (attributes == null || attributes.isEmpty()) {
+            return true;
+        }
+        return matchesAttribute(attributes, "scene", document.metadataValue("scene"))
+                && matchesAttribute(attributes, "category", document.category())
+                && matchesAttribute(attributes, "riskType", document.metadataValue("riskType"))
+                && matchesAttribute(attributes, "language", document.metadataValue("language"))
+                && matchesAttribute(attributes, "severity", document.metadataValue("severity"))
+                && matchesAttribute(attributes, "sourceType", document.sourceType());
+    }
+
+    private boolean matchesAttribute(Map<String, Object> attributes, String key, String actual) {
+        Object expected = attributes.get(key);
+        if (expected == null) {
+            return true;
+        }
+        String value = String.valueOf(expected);
+        return value.isBlank() || value.equalsIgnoreCase(actual != null ? actual : "");
     }
 
     private double keywordScore(String query, DocumentChunk document) {

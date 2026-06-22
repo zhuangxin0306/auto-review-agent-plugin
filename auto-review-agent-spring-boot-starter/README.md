@@ -14,14 +14,23 @@ Use this dependency after running `mvn clean install` in this repository, or aft
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-spring-boot-starter</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
+
+## Version / 版本信息
+
+Current version: `1.1.0`
+
+This version adds Spring Boot embedding configuration and RAG retrieval integration examples.
+
+本版本新增 Spring Boot embedding 配置和 RAG 检索接入示例。
 
 ## Auto-configured Beans / 自动装配 Bean
 
 - `ReviewAgentEngine`
 - `ModelClient`
+- `EmbeddingModelClient`
 - `PolicyRetriever`
 - `PromptStore`
 - `ModerationTool`
@@ -43,6 +52,12 @@ auto-review-agent:
     api-key: ${AUTO_REVIEW_AGENT_MODEL_API_KEY:}
     base-url: https://api.deepseek.com
     timeout-seconds: 90
+  embedding:
+    provider: hashing
+    api-key: ""
+    base-url: https://api.openai.com/v1
+    model: text-embedding-3-small
+    timeout-seconds: 60
   agents:
     media-signal:
       enabled: true
@@ -50,6 +65,59 @@ auto-review-agent:
       enabled: true
     cognitive:
       enabled: true
+```
+
+Embedding configuration:
+
+向量模型配置：
+
+- `provider: hashing` uses the deterministic local `HashingEmbeddingModelClient`; it is suitable for tests and offline demos.
+- `provider: openai-compatible` creates `OpenAiCompatibleEmbeddingModelClient` and calls `${base-url}/embeddings`.
+- If `embedding.api-key` is set, the starter also chooses the OpenAI-compatible embedding client automatically.
+
+Production RAG example:
+
+生产 RAG 示例：
+
+```yaml
+auto-review-agent:
+  embedding:
+    provider: openai-compatible
+    api-key: ${AUTO_REVIEW_AGENT_EMBEDDING_API_KEY:}
+    base-url: https://api.openai.com/v1
+    model: text-embedding-3-small
+```
+
+To use vector or hybrid RAG in Spring Boot, provide your own `PolicyRetriever` bean. The starter will merge it with plugin default policies when present:
+
+如需在 Spring Boot 中使用向量或多路 RAG，请声明自己的 `PolicyRetriever` Bean。starter 会自动接入该 Bean，并在存在插件默认规则时一起合并。
+
+```java
+@Bean
+PolicyRetriever policyRetriever(VectorStore vectorStore,
+                                DocumentStore documentStore,
+                                EmbeddingModelClient embeddingClient) {
+    PolicyRetriever vector = new VectorStorePolicyRetriever(
+            vectorStore,
+            embeddingClient,
+            "text-embedding-3-small",
+            "policy-vector",
+            new VectorStorePolicyRetriever.Options()
+                    .candidateMultiplier(10)
+                    .minCandidateK(30)
+                    .semanticWeight(0.55)
+                    .keywordWeight(0.25)
+                    .metadataWeight(0.15)
+                    .highSeverityBoost(0.05));
+
+    PolicyRetriever tfidf = new InMemoryTfIdfPolicyRetriever(documentStore);
+
+    return new HybridPolicyRetriever(
+            List.of(vector, tfidf),
+            new HybridPolicyRetriever.Options()
+                    .candidateMultiplier(10)
+                    .minCandidateK(30));
+}
 ```
 
 Disable model-backed agents for deterministic local review:

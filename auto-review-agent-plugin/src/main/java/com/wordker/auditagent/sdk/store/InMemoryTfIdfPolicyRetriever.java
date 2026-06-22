@@ -23,18 +23,23 @@ public class InMemoryTfIdfPolicyRetriever implements PolicyRetriever {
         if (documentStore == null) {
             return List.of();
         }
+        long start = System.currentTimeMillis();
+        int topK = Math.max(1, request.limit());
         List<DocumentChunk> documents = documentStore.search(new DocumentStore.DocumentSearchRequest(
                 request.tenantId(), request.query(), CORPUS_LIMIT, request.attributes()));
         Map<String, Double> idf = idf(documents);
+        long latencyMillis = System.currentTimeMillis() - start;
         return documents.stream()
-                .map(document -> score(request.query(), document, idf))
+                .map(document -> score(request.query(), document, idf, topK, documents.size(),
+                        request.attributes(), latencyMillis))
                 .sorted(Comparator.comparingDouble(ScoredPolicy::score).reversed())
-                .limit(Math.max(1, request.limit()))
+                .limit(topK)
                 .map(ScoredPolicy::retrieved)
                 .toList();
     }
 
-    private ScoredPolicy score(String query, DocumentChunk document, Map<String, Double> idf) {
+    private ScoredPolicy score(String query, DocumentChunk document, Map<String, Double> idf, int topK,
+                               int candidateK, Map<String, Object> filter, long latencyMillis) {
         double keyword = keywordScore(query, document);
         double vector = tfIdfVectorScore(query, document, idf);
         double severityBoost = "HIGH".equalsIgnoreCase(document.metadataValue("severity")) ? 0.20d : 0d;
@@ -48,7 +53,15 @@ public class InMemoryTfIdfPolicyRetriever implements PolicyRetriever {
                         + severityText(document)
                         + "\n" + nullToEmpty(document.content()), 3500),
                 finalScore,
-                metadata(document, finalScore));
+                metadata(document, finalScore),
+                query,
+                topK,
+                candidateK,
+                vector,
+                keyword,
+                filter,
+                latencyMillis,
+                "tfidf");
         return new ScoredPolicy(retrieved, finalScore);
     }
 

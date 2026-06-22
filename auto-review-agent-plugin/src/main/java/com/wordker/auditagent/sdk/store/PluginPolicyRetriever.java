@@ -20,12 +20,15 @@ public class PluginPolicyRetriever implements PolicyRetriever {
         if (policies.isEmpty()) {
             return List.of();
         }
+        long start = System.currentTimeMillis();
         int limit = Math.max(1, request.limit());
+        long latencyMillis = System.currentTimeMillis() - start;
         return policies.stream()
                 .map(policy -> new ScoredPolicy(policy, score(request.query(), policy)))
                 .sorted(Comparator.comparingDouble(ScoredPolicy::score).reversed())
                 .limit(limit)
-                .map(scored -> toRetrieved(scored.policy(), scored.score()))
+                .map(scored -> toRetrieved(scored.policy(), scored.score(), request.query(), limit,
+                        policies.size(), request.attributes(), latencyMillis))
                 .toList();
     }
 
@@ -33,14 +36,23 @@ public class PluginPolicyRetriever implements PolicyRetriever {
         return policies;
     }
 
-    private RetrievedPolicy toRetrieved(DefaultPolicy policy, double score) {
+    private RetrievedPolicy toRetrieved(DefaultPolicy policy, double score, String query, int topK, int candidateK,
+                                        Map<String, Object> filter, long latencyMillis) {
         return new RetrievedPolicy(
                 "PLUGIN_POLICY",
                 sourceId(policy),
                 policy.title(),
                 content(policy),
                 score,
-                metadata(policy, score));
+                metadata(policy, score),
+                query,
+                topK,
+                candidateK,
+                null,
+                score,
+                filter,
+                latencyMillis,
+                "plugin-default-policy");
     }
 
     private String sourceId(DefaultPolicy policy) {

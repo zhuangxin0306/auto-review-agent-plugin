@@ -5,6 +5,7 @@ import com.wordker.auditagent.sdk.engine.content.PreparedAuditContent;
 import com.wordker.auditagent.sdk.model.audit.AuditArtifact;
 import com.wordker.auditagent.sdk.model.audit.AuditDecision;
 import com.wordker.auditagent.sdk.model.media.TextSegment;
+import com.wordker.auditagent.sdk.model.rag.RetrievalTrace;
 import com.wordker.auditagent.sdk.model.risk.RecommendedAction;
 import com.wordker.auditagent.sdk.model.risk.RiskLevel;
 import com.wordker.auditagent.sdk.prompt.DefaultPromptKeys;
@@ -19,6 +20,7 @@ import com.wordker.auditagent.sdk.spi.store.PolicyRetriever;
 import com.wordker.auditagent.sdk.spi.store.PromptStore;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class DefaultCognitiveReasoningAgent implements SpecializedAgent {
@@ -71,7 +73,11 @@ public class DefaultCognitiveReasoningAgent implements SpecializedAgent {
     public void process(AgentContext context) {
         try {
             context.retrievedPolicies().clear();
-            context.retrievedPolicies().addAll(retrievePolicies(context));
+            List<PolicyRetriever.RetrievedPolicy> policies = retrievePolicies(context);
+            context.retrievedPolicies().addAll(policies.stream()
+                    .map(policy -> policy.title() + "\n" + policy.content())
+                    .toList());
+            recordRetrievalTrace(context, policies);
             if (modelClient == null) {
                 conservativeResult(context, "model client is not configured");
                 return;
@@ -90,7 +96,7 @@ public class DefaultCognitiveReasoningAgent implements SpecializedAgent {
         }
     }
 
-    private List<String> retrievePolicies(AgentContext context) {
+    private List<PolicyRetriever.RetrievedPolicy> retrievePolicies(AgentContext context) {
         if (policyRetriever == null) {
             return List.of();
         }
@@ -101,10 +107,41 @@ public class DefaultCognitiveReasoningAgent implements SpecializedAgent {
         attributes.putAll(context.metadata());
         
         return policyRetriever.retrieve(new PolicyRetriever.PolicyRetrievalRequest(
-                        context.request().tenantId(), query, policyLimit, attributes))
-                .stream()
-                .map(policy -> policy.title() + "\n" + policy.content())
-                .toList();
+                context.request().tenantId(), query, policyLimit, attributes));
+    }
+
+    private void recordRetrievalTrace(AgentContext context, List<PolicyRetriever.RetrievedPolicy> policies) {
+        if (policies == null || policies.isEmpty()) {
+            return;
+        }
+        PolicyRetriever.RetrievedPolicy first = policies.get(0);
+        long latency = policies.stream()
+                .mapToLong(PolicyRetriever.RetrievedPolicy::latencyMillis)
+                .max()
+                .orElse(0L);
+        int candidateK = policies.stream()
+                .mapToInt(PolicyRetriever.RetrievedPolicy::candidateK)
+                .max()
+                .orElse(policies.size());
+        RetrievalTrace trace = new RetrievalTrace(
+                first.query(),
+                first.topK() > 0 ? first.topK() : policies.size(),
+                candidateK,
+                first.filter(),
+                latency,
+                retrieverNames(policies),
+                policies);
+        context.retrievalTraces().add(trace);
+        context.result().getMetadata().put("retrievalTraces", context.retrievalTraces());
+    }
+
+    private String retrieverNames(List<PolicyRetriever.RetrievedPolicy> policies) {
+        return policies.stream()
+                .map(PolicyRetriever.RetrievedPolicy::retrieverName)
+                .filter(Objects::nonNull)
+                .filter(value -> !value.isBlank())
+                .distinct()
+                .collect(Collectors.joining(","));
     }
 
     private String buildQuery(AgentContext context) {

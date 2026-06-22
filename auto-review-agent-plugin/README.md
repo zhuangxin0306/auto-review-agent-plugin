@@ -14,9 +14,23 @@ Use this dependency after running `mvn clean install` in this repository, or aft
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
+
+## Version / 版本信息
+
+Current version: `1.1.0`
+
+更新重点：
+
+- Structured RAG retrieval traces and score fields.
+- Attribute filters for `scene/category/riskType/language/severity/sourceType`.
+- OpenAI-compatible embedding client.
+- Vector index rebuild helper.
+- Configurable vector rerank weights and candidate size.
+- Hybrid multi-retriever recall with rerank debug metadata.
+- 30-case RAG retrieval evaluation test.
 
 ## Minimal Usage / 最小调用
 
@@ -55,12 +69,111 @@ ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
 ```text
 SpecializedAgent      Custom audit agent / 自定义审核 Agent
 ModelClient           Custom LLM or gateway integration / 自定义大模型或模型网关
+EmbeddingModelClient  Custom embedding model or gateway / 自定义向量模型或模型网关
 ModerationTool        Media or text moderation provider / 媒体或文本审核工具
 PolicyRetriever       Policy retrieval / 规则检索
 PromptStore           Prompt source / Prompt 来源
 AgentSkill            Reusable tool callable by agents / Agent 可调用工具
 ReviewAgentPlugin     ServiceLoader extension package / ServiceLoader 扩展包
 ```
+
+## RAG Retrieval / RAG 检索
+
+The SDK provides reusable pieces for policy RAG:
+
+SDK 提供以下规则 RAG 组件：
+
+- `VectorStorePolicyRetriever`: embeds the audit query, retrieves candidates from a `VectorStore`, then reranks with semantic, keyword, metadata, and severity signals.
+- `HybridPolicyRetriever`: combines multiple retrievers such as vector search and TF-IDF, merges duplicate policy ids, and writes rerank debug metadata.
+- `InMemoryTfIdfPolicyRetriever`: local keyword/TF-IDF fallback for tests or hybrid recall.
+- `OpenAiCompatibleEmbeddingModelClient`: real embedding provider for OpenAI-compatible `/embeddings` APIs.
+- `VectorIndexRebuilder`: rebuilds vector records from `DocumentChunk` data.
+
+### Vector Rerank Options / 向量重排参数
+
+```java
+VectorStorePolicyRetriever.Options options = new VectorStorePolicyRetriever.Options()
+        .candidateMultiplier(10)
+        .minCandidateK(30)
+        .semanticWeight(0.55)
+        .keywordWeight(0.25)
+        .metadataWeight(0.15)
+        .highSeverityBoost(0.05);
+
+PolicyRetriever retriever = new VectorStorePolicyRetriever(
+        vectorStore,
+        embeddingModelClient,
+        "text-embedding-3-small",
+        "policy-vector",
+        options);
+```
+
+`candidateK` is calculated as:
+
+```text
+max(topK * candidateMultiplier, minCandidateK)
+```
+
+### Hybrid Retrieval / 多路召回
+
+```java
+PolicyRetriever vectorRetriever = new VectorStorePolicyRetriever(
+        vectorStore, embeddingClient, "text-embedding-3-small");
+PolicyRetriever tfidfRetriever = new InMemoryTfIdfPolicyRetriever(documentStore);
+
+PolicyRetriever hybridRetriever = new HybridPolicyRetriever(
+        List.of(vectorRetriever, tfidfRetriever),
+        new HybridPolicyRetriever.Options()
+                .candidateMultiplier(10)
+                .minCandidateK(30));
+```
+
+Each returned `RetrievedPolicy` keeps structured retrieval fields:
+
+```text
+query, topK, candidateK, sourceId, score, semanticScore,
+keywordScore, filter, latencyMillis, retrieverName
+```
+
+The metadata also includes `rerankDebug`, `hybridSources`, and source scores when hybrid retrieval is used.
+
+### Attributes And Filters / 属性过滤
+
+`VectorStore.VectorSearchRequest.attributes` and `PolicyRetrievalRequest.attributes` support these standard filters:
+
+```text
+scene, category, riskType, language, severity, sourceType
+```
+
+`PgVectorStore` filters `sourceType` from the `source_type` column and the other fields from `metadata_json`. `MilvusVectorStore` stores these fields as scalar columns for filtering. Existing Milvus collections created before this schema change should be migrated or rebuilt.
+
+### Rebuild Vectors / 重建向量
+
+Use `VectorIndexRebuilder` after changing the embedding model, dimensions, policy text, examples, or tags:
+
+```java
+EmbeddingModelClient embeddingClient = new OpenAiCompatibleEmbeddingModelClient(
+        new OpenAiCompatibleEmbeddingModelClient.Options()
+                .apiKey(System.getenv("AUTO_REVIEW_AGENT_EMBEDDING_API_KEY"))
+                .baseUrl("https://api.openai.com/v1")
+                .model("text-embedding-3-small"));
+
+int rebuilt = new VectorIndexRebuilder(
+        vectorStore,
+        embeddingClient,
+        "text-embedding-3-small")
+        .rebuild(policyChunks);
+```
+
+### Evaluation / 评估
+
+`RagRetrievalEvaluationTest` contains a 30-case fixed evaluation set and checks:
+
+```text
+hit@1, hit@3, recall@6, mrr
+```
+
+Use this pattern for business data: each evaluation case should include the query, filter attributes, and expected policy ids.
 
 ## ServiceLoader Plugin / ServiceLoader 插件
 

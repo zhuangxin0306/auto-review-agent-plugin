@@ -21,6 +21,7 @@ import com.wordker.auditagent.sdk.provider.CompositePolicyRetriever;
 import com.wordker.auditagent.sdk.provider.NoopModerationTool;
 import com.wordker.auditagent.sdk.provider.HashingEmbeddingModelClient;
 import com.wordker.auditagent.sdk.provider.OpenAiCompatibleModelClient;
+import com.wordker.auditagent.sdk.provider.OpenAiCompatibleEmbeddingModelClient;
 import com.wordker.auditagent.sdk.spi.engine.AgentFailurePolicy;
 import com.wordker.auditagent.sdk.spi.engine.ReviewAgentEngine;
 import com.wordker.auditagent.sdk.spi.engine.SpecializedAgent;
@@ -124,7 +125,22 @@ public class ReviewAgentEngineAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public EmbeddingModelClient autoReviewAgentEmbeddingModelClient() {
+    public EmbeddingModelClient autoReviewAgentEmbeddingModelClient(AutoReviewAgentProperties properties,
+                                                                    ObjectProvider<ObjectMapper> objectMapperProvider) {
+        AutoReviewAgentProperties.Embedding embedding = properties.getEmbedding();
+        boolean openAiCompatible = "openai-compatible".equalsIgnoreCase(embedding.getProvider())
+                || (embedding.getApiKey() != null && !embedding.getApiKey().isBlank());
+        if (openAiCompatible) {
+            OpenAiCompatibleEmbeddingModelClient.Options options =
+                    new OpenAiCompatibleEmbeddingModelClient.Options()
+                            .apiKey(embedding.getApiKey())
+                            .baseUrl(embedding.getBaseUrl())
+                            .model(embedding.getModel())
+                            .timeoutSeconds(embedding.getTimeoutSeconds());
+            return new OpenAiCompatibleEmbeddingModelClient(
+                    options,
+                    objectMapperProvider.getIfAvailable(ObjectMapper::new));
+        }
         return new HashingEmbeddingModelClient();
     }
 

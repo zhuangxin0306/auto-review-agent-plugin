@@ -8,6 +8,23 @@ AutoReviewAgent 是一个 Java 17 内容审核 SDK，用于构建多 Agent 审�
 >
 > 状态：源码发布版。当前 Maven 产物尚未发布到 Maven Central。如需在本机通过 Maven 坐标引用，请先执行 `mvn clean install`。
 
+## Version / 版本信息
+
+Current version: `1.1.0`
+
+当前版本：`1.1.0`
+
+This release focuses on RAG policy retrieval quality and observability:
+
+本版本重点升级 RAG 规则检索质量和可观测性：
+
+- Added structured retrieval traces: query, topK, candidateK, sourceId, score, semanticScore, keywordScore, filter, latency, and retriever name.
+- Added standard attribute filtering for vector retrieval: `scene`, `category`, `riskType`, `language`, `severity`, and `sourceType`.
+- Added OpenAI-compatible embedding support and vector index rebuild helper.
+- Added configurable vector rerank weights and candidate sizing.
+- Added hybrid retrieval for vector + TF-IDF + custom retriever fusion.
+- Added a 30-case RAG evaluation test set with `hit@1`, `hit@3`, `recall@6`, and `mrr`.
+
 ## Documentation / 文档
 
 - Detailed Chinese guide / 中文详细教程: [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md)
@@ -36,7 +53,9 @@ auto-review-agent-adapter-server/
 - Java 17+
 - Maven 3.9+
 - An OpenAI-compatible chat completion service for model-backed review decisions
+- Optional: an OpenAI-compatible embeddings service for production RAG policy retrieval
 - 如需真实 AI 审核结果，需要可兼容 OpenAI Chat Completions 的模型服务
+- 如需生产级 RAG 规则检索，建议配置可兼容 OpenAI Embeddings 的向量模型服务
 
 If the model API key is missing or the model provider is unavailable, the engine fails closed and returns a manual-review result.
 
@@ -69,9 +88,9 @@ Build outputs:
 构建产物：
 
 ```text
-auto-review-agent-plugin/target/auto-review-agent-plugin-1.0.0.jar
-auto-review-agent-spring-boot-starter/target/auto-review-agent-spring-boot-starter-1.0.0.jar
-auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar
+auto-review-agent-plugin/target/auto-review-agent-plugin-1.1.0.jar
+auto-review-agent-spring-boot-starter/target/auto-review-agent-spring-boot-starter-1.1.0.jar
+auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar
 ```
 
 ## Maven Coordinates / Maven 坐标
@@ -88,7 +107,7 @@ Core SDK:
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
 
@@ -100,7 +119,7 @@ Spring Boot 启动器：
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-spring-boot-starter</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
 
@@ -124,11 +143,53 @@ ReviewAgentEngine engine = new ReviewAgentRuntimeBuilder()
 AuditResult result = engine.review(request);
 ```
 
+## RAG Policy Retrieval / RAG 规则检索
+
+The core SDK now includes a production-oriented RAG retrieval path for policy matching:
+
+核心 SDK 已内置面向规则命中的 RAG 检索能力：
+
+- `VectorStorePolicyRetriever`: vector search with configurable candidate size and rerank weights.
+- `HybridPolicyRetriever`: merges vector, TF-IDF, plugin, or custom retrievers, deduplicates by policy id, and reranks candidates.
+- `OpenAiCompatibleEmbeddingModelClient`: calls OpenAI-compatible `/embeddings` APIs for real semantic vectors.
+- `VectorIndexRebuilder`: rebuilds vector records from `DocumentChunk` policy data after changing embedding models or policy text.
+- Structured retrieval traces are preserved in `RetrievedPolicy` and `AuditResult.metadata["retrievalTraces"]`.
+
+Supported vector stores:
+
+```text
+InMemoryVectorStore   Local tests and small offline demos
+PgVectorStore         PostgreSQL + pgvector, HNSW cosine index
+MilvusVectorStore     Milvus collection with scalar filters
+```
+
+RAG filters currently support:
+
+```text
+scene, category, riskType, language, severity, sourceType
+```
+
+For Spring Boot, enable a real embedding provider with:
+
+```yaml
+auto-review-agent:
+  embedding:
+    provider: openai-compatible
+    api-key: ${AUTO_REVIEW_AGENT_EMBEDDING_API_KEY:}
+    base-url: https://api.openai.com/v1
+    model: text-embedding-3-small
+    timeout-seconds: 60
+```
+
+When the embedding model, dimensions, or policy text changes, rebuild the vector index before relying on RAG results.
+
+当 embedding 模型、向量维度或规则文本变化时，需要重新生成并写入向量库。
+
 ## Adapter Server / 适配服务
 
 ```bash
 mvn -pl auto-review-agent-adapter-server -am clean package
-java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
+java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar serve
 ```
 
 Default endpoints:

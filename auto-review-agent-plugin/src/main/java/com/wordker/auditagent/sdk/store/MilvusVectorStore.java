@@ -65,6 +65,11 @@ public class MilvusVectorStore implements VectorStore {
                 schema.addField(AddFieldReq.builder().fieldName("title").dataType(DataType.VarChar).maxLength(1024).build());
                 schema.addField(AddFieldReq.builder().fieldName("content").dataType(DataType.VarChar).maxLength(8192).build());
                 schema.addField(AddFieldReq.builder().fieldName("embedding_model").dataType(DataType.VarChar).maxLength(255).build());
+                schema.addField(AddFieldReq.builder().fieldName("scene").dataType(DataType.VarChar).maxLength(255).build());
+                schema.addField(AddFieldReq.builder().fieldName("category").dataType(DataType.VarChar).maxLength(255).build());
+                schema.addField(AddFieldReq.builder().fieldName("risk_type").dataType(DataType.VarChar).maxLength(255).build());
+                schema.addField(AddFieldReq.builder().fieldName("language").dataType(DataType.VarChar).maxLength(64).build());
+                schema.addField(AddFieldReq.builder().fieldName("severity").dataType(DataType.VarChar).maxLength(64).build());
                 schema.addField(AddFieldReq.builder().fieldName("metadata_json").dataType(DataType.VarChar).maxLength(4096).build());
                 schema.addField(AddFieldReq.builder()
                         .fieldName("embedding")
@@ -101,6 +106,11 @@ public class MilvusVectorStore implements VectorStore {
         row.addProperty("title", trim(nullToEmpty(record.title()), 1024));
         row.addProperty("content", trim(nullToEmpty(record.content()), 8192));
         row.addProperty("embedding_model", trim(nullToEmpty(record.model()), 255));
+        row.addProperty("scene", trim(metadataValue(record, "scene"), 255));
+        row.addProperty("category", trim(metadataValue(record, "category"), 255));
+        row.addProperty("risk_type", trim(metadataValue(record, "riskType"), 255));
+        row.addProperty("language", trim(metadataValue(record, "language"), 64));
+        row.addProperty("severity", trim(metadataValue(record, "severity"), 64));
         row.addProperty("metadata_json", trim(metadataJson(record.metadata()), 4096));
         row.add("embedding", gson.toJsonTree(toFloatVector(record.vector())));
         client().upsert(UpsertReq.builder()
@@ -117,7 +127,7 @@ public class MilvusVectorStore implements VectorStore {
                 .collectionName(options.collectionName())
                 .annsField("embedding")
                 .data(List.of(new FloatVec(toFloatVector(request.vector()))))
-                .filter(filterExpression(request.tenantId(), request.model()))
+                .filter(filterExpression(request.tenantId(), request.model(), request.attributes()))
                 .outputFields(List.of("record_id", "tenant_id", "source_type", "source_id",
                         "title", "content", "embedding_model", "metadata_json"))
                 .limit(Math.max(1, request.limit()))
@@ -169,13 +179,43 @@ public class MilvusVectorStore implements VectorStore {
         }
     }
 
-    private String filterExpression(String tenantId, String model) {
-        String modelExpr = "embedding_model == \"" + escapeMilvusString(model) + "\"";
+    private String filterExpression(String tenantId, String model, Map<String, Object> attributes) {
+        List<String> expressions = new ArrayList<>();
+        expressions.add("embedding_model == \"" + escapeMilvusString(model) + "\"");
         if (tenantId == null || tenantId.isBlank()) {
-            return modelExpr;
+            appendAttributeFilters(expressions, attributes);
+            return String.join(" && ", expressions);
         }
         String tenant = escapeMilvusString(tenantId);
-        return modelExpr + " && (tenant_id == \"" + tenant + "\" || tenant_id == \"\")";
+        expressions.add("(tenant_id == \"" + tenant + "\" || tenant_id == \"\")");
+        appendAttributeFilters(expressions, attributes);
+        return String.join(" && ", expressions);
+    }
+
+    private void appendAttributeFilters(List<String> expressions, Map<String, Object> attributes) {
+        if (attributes == null || attributes.isEmpty()) {
+            return;
+        }
+        appendAttributeFilter(expressions, attributes, "scene", "scene");
+        appendAttributeFilter(expressions, attributes, "category", "category");
+        appendAttributeFilter(expressions, attributes, "riskType", "risk_type");
+        appendAttributeFilter(expressions, attributes, "language", "language");
+        appendAttributeFilter(expressions, attributes, "severity", "severity");
+        appendAttributeFilter(expressions, attributes, "sourceType", "source_type");
+    }
+
+    private void appendAttributeFilter(List<String> expressions, Map<String, Object> attributes,
+                                       String attributeKey, String fieldName) {
+        Object value = attributes.get(attributeKey);
+        if (value == null || String.valueOf(value).isBlank()) {
+            return;
+        }
+        expressions.add(fieldName + " == \"" + escapeMilvusString(String.valueOf(value)) + "\"");
+    }
+
+    private String metadataValue(VectorRecord record, String key) {
+        Object value = record.metadata().get(key);
+        return value != null ? String.valueOf(value) : "";
     }
 
     private List<Float> toFloatVector(List<Double> vector) {

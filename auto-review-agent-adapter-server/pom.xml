@@ -7,7 +7,7 @@
     <parent>
         <groupId>io.github.zhuangxin0306</groupId>
         <artifactId>auto-review-agent-plugin-parent</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 

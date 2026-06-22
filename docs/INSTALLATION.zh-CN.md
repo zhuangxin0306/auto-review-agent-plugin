@@ -4,6 +4,18 @@
 
 当前仓库是源码发布版，Maven 产物尚未发布到 Maven Central。直接复制 `<dependency>` 到其他项目之前，需要先在本仓库执行 `mvn clean install`，或将产物发布到你自己的 Maven 仓库。
 
+当前版本：`1.1.0`
+
+本次更新重点：
+
+- RAG 规则检索结构化 Trace。
+- 向量检索 attributes 标准过滤。
+- OpenAI-compatible embedding 客户端。
+- 向量索引重建工具。
+- 可配置 candidateK 和重排权重。
+- Hybrid 多路召回与 rerank debug 信息。
+- 30 条固定 RAG 评估案例和 hit@1、hit@3、recall@6、mrr 指标。
+
 ## 1. 环境要求
 
 - Java 17 或更高版本
@@ -60,9 +72,9 @@ mvn -pl auto-review-agent-adapter-server -am clean package
 构建产物：
 
 ```text
-auto-review-agent-plugin/target/auto-review-agent-plugin-1.0.0.jar
-auto-review-agent-spring-boot-starter/target/auto-review-agent-spring-boot-starter-1.0.0.jar
-auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar
+auto-review-agent-plugin/target/auto-review-agent-plugin-1.1.0.jar
+auto-review-agent-spring-boot-starter/target/auto-review-agent-spring-boot-starter-1.1.0.jar
+auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar
 ```
 
 ## 4. 安装到本机 Maven 仓库
@@ -95,7 +107,7 @@ mvn clean install
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-plugin</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
 
@@ -180,7 +192,7 @@ NEEDS_REVIEW  -> 人工审核
 <dependency>
   <groupId>io.github.zhuangxin0306</groupId>
   <artifactId>auto-review-agent-spring-boot-starter</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
 
@@ -261,7 +273,7 @@ $env:AUTO_REVIEW_AGENT_MODEL_BASE_URL="https://api.deepseek.com"
 启动：
 
 ```bash
-java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
+java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar serve
 ```
 
 健康检查：
@@ -335,13 +347,13 @@ Content-Type: application/json
 从文件读取：
 
 ```bash
-java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar review request.json
+java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar review request.json
 ```
 
 从标准输入读取：
 
 ```bash
-cat request.json | java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar review
+cat request.json | java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar review
 ```
 
 ## 9. 离线或本地规则模式
@@ -440,3 +452,227 @@ mvn clean package
 - `LICENSE` 已存在。
 - 版本号和 Maven 坐标一致。
 - 没有提交 API Key、日志、IDE 临时文件或构建产物。
+
+## 13. RAG 规则检索配置与使用
+
+本次版本增强了规则 RAG 检索能力，适合把审核规则、违规样例、业务场景、风险类型等写入向量库，并在认知推理 Agent 执行前召回相关规则。
+
+### 13.1 核心组件
+
+```text
+VectorStorePolicyRetriever
+  向量召回 + 语义分、关键词分、元数据匹配分、严重等级加权重排。
+
+HybridPolicyRetriever
+  合并向量、TF-IDF、插件默认规则或自定义 retriever 的多路召回结果，按 sourceType/sourceId 去重后统一重排。
+
+OpenAiCompatibleEmbeddingModelClient
+  调用 OpenAI-compatible /embeddings 接口，生成真实语义向量。
+
+VectorIndexRebuilder
+  当规则文本、examples、tags、embedding 模型或向量维度变化后，用 DocumentChunk 批量重建向量库。
+
+RagRetrievalEvaluationTest
+  内置 30 条固定评估案例，验证 hit@1、hit@3、recall@6、mrr。
+```
+
+### 13.2 Spring Boot embedding 配置
+
+本地测试可以使用默认 hashing embedding；生产环境建议切换为真实 embedding 服务：
+
+```yaml
+auto-review-agent:
+  embedding:
+    provider: openai-compatible
+    api-key: ${AUTO_REVIEW_AGENT_EMBEDDING_API_KEY:}
+    base-url: https://api.openai.com/v1
+    model: text-embedding-3-small
+    timeout-seconds: 60
+```
+
+字段说明：
+
+```text
+provider
+  hashing: 使用本地 HashingEmbeddingModelClient，适合测试和离线演示。
+  openai-compatible: 使用 OpenAiCompatibleEmbeddingModelClient，调用 {base-url}/embeddings。
+
+api-key
+  embedding 服务 API Key。只要配置了 api-key，starter 也会自动选择 openai-compatible 客户端。
+
+base-url
+  embedding 服务基础地址，例如 https://api.openai.com/v1 或你的模型网关地址。
+
+model
+  embedding 模型名。写入向量库和查询召回必须使用同一个模型名。
+```
+
+### 13.3 规则数据建议
+
+每条规则建议拆成可命中的语义单元，并补全以下字段：
+
+```text
+id/sourceId      稳定规则 id，例如 policy-copyright
+title            规则标题
+content          规则正文
+examples         违规样例、边界样例、常见用户表达
+tags             同义词、风险词、业务关键词
+scene            场景，例如 video/comment/profile/message
+category         大类，例如 safety/regulated/privacy
+riskType         风险类型，例如 copyright/fraud/self-harm
+language         语言，例如 zh-CN/en
+severity         严重等级，例如 HIGH/MEDIUM/LOW
+sourceType       通常可以设置为 POLICY
+```
+
+当前标准过滤字段：
+
+```text
+scene, category, riskType, language, severity, sourceType
+```
+
+### 13.4 创建 HybridPolicyRetriever
+
+业务系统可以声明自己的 `PolicyRetriever` Bean，starter 会自动使用它：
+
+```java
+import com.wordker.auditagent.sdk.provider.HybridPolicyRetriever;
+import com.wordker.auditagent.sdk.spi.provider.EmbeddingModelClient;
+import com.wordker.auditagent.sdk.spi.store.DocumentStore;
+import com.wordker.auditagent.sdk.spi.store.PolicyRetriever;
+import com.wordker.auditagent.sdk.spi.store.VectorStore;
+import com.wordker.auditagent.sdk.store.InMemoryTfIdfPolicyRetriever;
+import com.wordker.auditagent.sdk.store.VectorStorePolicyRetriever;
+import java.util.List;
+import org.springframework.context.annotation.Bean;
+
+@Bean
+PolicyRetriever policyRetriever(VectorStore vectorStore,
+                                DocumentStore documentStore,
+                                EmbeddingModelClient embeddingClient) {
+    PolicyRetriever vector = new VectorStorePolicyRetriever(
+            vectorStore,
+            embeddingClient,
+            "text-embedding-3-small",
+            "policy-vector",
+            new VectorStorePolicyRetriever.Options()
+                    .candidateMultiplier(10)
+                    .minCandidateK(30)
+                    .semanticWeight(0.55)
+                    .keywordWeight(0.25)
+                    .metadataWeight(0.15)
+                    .highSeverityBoost(0.05));
+
+    PolicyRetriever tfidf = new InMemoryTfIdfPolicyRetriever(documentStore);
+
+    return new HybridPolicyRetriever(
+            List.of(vector, tfidf),
+            new HybridPolicyRetriever.Options()
+                    .candidateMultiplier(10)
+                    .minCandidateK(30));
+}
+```
+
+`candidateK` 计算方式：
+
+```text
+candidateK = max(topK * candidateMultiplier, minCandidateK)
+```
+
+建议从 `candidateMultiplier=10`、`minCandidateK=30` 开始，通过评估集调参。
+
+### 13.5 重建向量
+
+当以下任一内容变化时，需要重建向量：
+
+```text
+embedding 模型
+向量维度
+规则正文 content
+违规样例 examples
+标签 tags
+metadata 中影响过滤或重排的字段
+```
+
+示例：
+
+```java
+import com.wordker.auditagent.sdk.provider.OpenAiCompatibleEmbeddingModelClient;
+import com.wordker.auditagent.sdk.store.VectorIndexRebuilder;
+
+EmbeddingModelClient embeddingClient = new OpenAiCompatibleEmbeddingModelClient(
+        new OpenAiCompatibleEmbeddingModelClient.Options()
+                .apiKey(System.getenv("AUTO_REVIEW_AGENT_EMBEDDING_API_KEY"))
+                .baseUrl("https://api.openai.com/v1")
+                .model("text-embedding-3-small"));
+
+int rebuilt = new VectorIndexRebuilder(
+        vectorStore,
+        embeddingClient,
+        "text-embedding-3-small")
+        .rebuild(policyChunks);
+```
+
+### 13.6 检索 Trace 与调试
+
+每条 `RetrievedPolicy` 会保留结构化字段：
+
+```text
+query
+topK
+candidateK
+sourceId
+score
+semanticScore
+keywordScore
+filter
+latencyMillis
+retrieverName
+```
+
+Hybrid 检索还会在 metadata 中写入：
+
+```text
+rerankDebug
+hybridSources
+hybridSourceScore
+hybridMetadataMatchScore
+hybridRouteBoost
+```
+
+认知推理 Agent 会把检索 Trace 写入：
+
+```text
+AuditResult.metadata["retrievalTraces"]
+```
+
+建议排查召回问题时打印 top10 的 `sourceId/score/semanticScore/keywordScore/rerankDebug`。
+
+### 13.7 离线评估
+
+`RagRetrievalEvaluationTest` 展示了固定评估集写法。每条评估样本建议包含：
+
+```text
+query
+filter attributes，例如 scene/riskType/language
+expected policy ids
+```
+
+当前测试指标：
+
+```text
+hit@1
+hit@3
+recall@6
+mrr
+```
+
+调参建议顺序：
+
+```text
+1. 扩充真实业务 query -> expected policy ids 评估集。
+2. 补齐 policy examples/tags/riskType/scene/language。
+3. 接入真实 embedding 并重建向量。
+4. 调整 candidateMultiplier、minCandidateK 和 rerank 权重。
+5. 查看 rerankDebug，定位是召回不足、过滤过严还是重排权重不合理。
+```

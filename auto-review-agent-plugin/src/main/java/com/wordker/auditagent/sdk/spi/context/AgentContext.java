@@ -5,6 +5,7 @@ import com.wordker.auditagent.sdk.model.audit.AuditResult;
 import com.wordker.auditagent.sdk.model.audit.AuditArtifacts;
 import com.wordker.auditagent.sdk.engine.content.PreparedAuditContent;
 import com.wordker.auditagent.sdk.model.media.CaptionResult;
+import com.wordker.auditagent.sdk.model.rag.RetrievalTrace;
 import com.wordker.auditagent.sdk.model.risk.ModerationSignal;
 import com.wordker.auditagent.sdk.spi.skill.SkillExecutor;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ public class AgentContext {
     private final List<ModerationSignal> moderationSignals = Collections.synchronizedList(new ArrayList<>());
     private final List<CaptionResult> linguisticCaptions = Collections.synchronizedList(new ArrayList<>());
     private final List<String> retrievedPolicies = Collections.synchronizedList(new ArrayList<>());
+    private final List<RetrievalTrace> retrievalTraces = Collections.synchronizedList(new ArrayList<>());
     private final List<AgentVote> votes = Collections.synchronizedList(new ArrayList<>());
     private final AgentMessageBus messageBus = new AgentMessageBus();
     private final Map<String, Object> metadata = Collections.synchronizedMap(new HashMap<>());
@@ -56,6 +58,10 @@ public class AgentContext {
 
     public List<String> retrievedPolicies() {
         return retrievedPolicies;
+    }
+
+    public List<RetrievalTrace> retrievalTraces() {
+        return retrievalTraces;
     }
 
     public Map<String, Object> metadata() {

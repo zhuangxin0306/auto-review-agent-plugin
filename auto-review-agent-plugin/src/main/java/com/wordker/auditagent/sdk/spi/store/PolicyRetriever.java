@@ -23,10 +23,29 @@ public interface PolicyRetriever {
             String title,
             String content,
             double score,
-            Map<String, Object> metadata
+            Map<String, Object> metadata,
+            String query,
+            int topK,
+            int candidateK,
+            Double semanticScore,
+            Double keywordScore,
+            Map<String, Object> filter,
+            long latencyMillis,
+            String retrieverName
     ) {
+        public RetrievedPolicy(String sourceType,
+                               String sourceId,
+                               String title,
+                               String content,
+                               double score,
+                               Map<String, Object> metadata) {
+            this(sourceType, sourceId, title, content, score, metadata,
+                    null, 0, 0, null, null, Map.of(), 0L, null);
+        }
+
         public RetrievedPolicy {
             metadata = metadata != null ? Map.copyOf(metadata) : Map.of();
+            filter = filter != null ? Map.copyOf(filter) : Map.of();
         }
     }
 }

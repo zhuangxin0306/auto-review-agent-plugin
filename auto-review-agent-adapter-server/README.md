@@ -4,6 +4,16 @@
 
 `auto-review-agent-adapter-server` 通过 HTTP 和 CLI 暴露核心 SDK，适用于 Python、Go、Node.js、PHP、Ruby 或其他非 JVM 系统。
 
+## Version / 版本信息
+
+Current version: `1.1.0`
+
+当前版本：`1.1.0`
+
+This adapter version follows the core SDK `1.1.0` release. The HTTP/CLI surface is unchanged; the embedded engine can use the upgraded RAG retrieval, embedding configuration, and retrieval trace capabilities when wired by the runtime.
+
+本适配服务版本跟随核心 SDK `1.1.0`。HTTP/CLI 接口保持兼容；运行时接入后可使用升级后的 RAG 检索、embedding 配置和检索 Trace 能力。
+
 ## Build / 构建
 
 ```bash
@@ -13,7 +23,7 @@ mvn -pl auto-review-agent-adapter-server -am clean package
 ## Start HTTP Server / 启动 HTTP 服务
 
 ```bash
-java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.0.0.jar serve
+java -jar auto-review-agent-adapter-server/target/auto-review-agent-adapter-server-1.1.0.jar serve
 ```
 
 Default address:
@@ -119,7 +129,7 @@ Read from a file:
 从文件读取请求：
 
 ```bash
-java -jar auto-review-agent-adapter-server-1.0.0.jar review request.json
+java -jar auto-review-agent-adapter-server-1.1.0.jar review request.json
 ```
 
 Read from standard input:
@@ -127,5 +137,5 @@ Read from standard input:
 从标准输入读取请求：
 
 ```bash
-cat request.json | java -jar auto-review-agent-adapter-server-1.0.0.jar review
+cat request.json | java -jar auto-review-agent-adapter-server-1.1.0.jar review
 ```

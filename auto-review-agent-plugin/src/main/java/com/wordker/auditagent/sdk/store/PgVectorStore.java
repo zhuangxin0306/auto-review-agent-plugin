@@ -113,25 +113,32 @@ public class PgVectorStore implements VectorStore {
         ensureSchema();
         validateDimensions(request.vector());
         List<VectorRecord> records = new ArrayList<>();
+        SqlFilter sqlFilter = sqlFilter(request.attributes());
+        String sql = """
+                SELECT record_id, tenant_id, source_type, source_id, title, content,
+                       embedding_model, metadata_json, embedding::text AS embedding_text,
+                       1 - (embedding <=> ?::vector) AS semantic_score
+                FROM %s
+                WHERE embedding_model = ?
+                  AND (? IS NULL OR tenant_id = ? OR tenant_id IS NULL)
+                %s
+                ORDER BY embedding <=> ?::vector
+                LIMIT ?
+                """.formatted(checkedTableName(), sqlFilter.clause());
         try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT record_id, tenant_id, source_type, source_id, title, content,
-                            embedding_model, metadata_json, embedding::text AS embedding_text,
-                            1 - (embedding <=> ?::vector) AS semantic_score
-                     FROM %s
-                     WHERE embedding_model = ?
-                       AND (? IS NULL OR tenant_id = ? OR tenant_id IS NULL)
-                     ORDER BY embedding <=> ?::vector
-                     LIMIT ?
-                     """.formatted(checkedTableName()))) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
             String vectorLiteral = toVectorLiteral(request.vector());
             String tenantId = blankToNull(request.tenantId());
-            statement.setString(1, vectorLiteral);
-            statement.setString(2, request.model());
-            statement.setString(3, tenantId);
-            statement.setString(4, tenantId);
-            statement.setString(5, vectorLiteral);
-            statement.setInt(6, Math.max(1, request.limit()));
+            int index = 1;
+            statement.setString(index++, vectorLiteral);
+            statement.setString(index++, request.model());
+            statement.setString(index++, tenantId);
+            statement.setString(index++, tenantId);
+            for (String value : sqlFilter.values()) {
+                statement.setString(index++, value);
+            }
+            statement.setString(index++, vectorLiteral);
+            statement.setInt(index, Math.max(1, request.limit()));
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
                     records.add(toVectorRecord(resultSet));
@@ -141,6 +148,39 @@ public class PgVectorStore implements VectorStore {
             throw new IllegalStateException("failed to search pgvector store", e);
         }
         return records;
+    }
+
+    private SqlFilter sqlFilter(Map<String, Object> attributes) {
+        if (attributes == null || attributes.isEmpty()) {
+            return new SqlFilter("", List.of());
+        }
+        List<String> clauses = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        appendMetadataFilter(clauses, values, attributes, "scene");
+        appendMetadataFilter(clauses, values, attributes, "category");
+        appendMetadataFilter(clauses, values, attributes, "riskType");
+        appendMetadataFilter(clauses, values, attributes, "language");
+        appendMetadataFilter(clauses, values, attributes, "severity");
+        Object sourceType = attributes.get("sourceType");
+        if (hasFilterValue(sourceType)) {
+            clauses.add("AND LOWER(source_type) = LOWER(?)");
+            values.add(String.valueOf(sourceType));
+        }
+        return new SqlFilter(String.join("\n", clauses), values);
+    }
+
+    private void appendMetadataFilter(List<String> clauses, List<String> values,
+                                      Map<String, Object> attributes, String key) {
+        Object value = attributes.get(key);
+        if (!hasFilterValue(value)) {
+            return;
+        }
+        clauses.add("AND LOWER(metadata_json::jsonb ->> '" + key + "') = LOWER(?)");
+        values.add(String.valueOf(value));
+    }
+
+    private boolean hasFilterValue(Object value) {
+        return value != null && !String.valueOf(value).isBlank();
     }
 
     private VectorRecord toVectorRecord(ResultSet resultSet) throws Exception {
@@ -210,6 +250,9 @@ public class PgVectorStore implements VectorStore {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private record SqlFilter(String clause, List<String> values) {
     }
 
     public static class Options {
